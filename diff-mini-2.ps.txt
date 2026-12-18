@@ -1,0 +1,142 @@
+param($v12,$v15)
+$d=$PSScriptRoot
+function Pick($t){Add-Type -As System.Windows.Forms
+$f=New-Object Windows.Forms.OpenFileDialog;$f.Title=$t
+if($f.ShowDialog() -eq 'OK'){$f.FileName}}
+if(!$v12){$v12=Pick 'v12 CSV'}
+if(!$v15){$v15=Pick 'v15 CSV'}
+if(!$v12 -or !$v15){exit}
+$list=Join-Path $d ([regex]::Unescape('\u30ea\u30b9\u30c8.txt'))
+if(!(Test-Path $list)){$list=''}
+Add-Type '
+using System;using System.IO;using System.IO.Compression;using System.Text;
+using System.Text.RegularExpressions;using System.Collections.Generic;
+using QQ=System.Collections.Generic.Queue<string[]>;
+public static class Cucm{
+static string N(string s){return Regex.Replace(s,@"\s+"," ").Trim().ToUpper();}
+static string G(string[] r,int i){return i<r.Length?r[i]:"";}
+static string R(string p){byte[] d=File.ReadAllBytes(p);
+try{return new UTF8Encoding(false,true).GetString(d).TrimStart((char)65279);}
+catch{return Encoding.GetEncoding(932).GetString(d);}}
+static bool U(List<string[]> t,int i){var d=new Dictionary<string,int>();
+foreach(var r in t)d[G(r,i).Trim()]=0;return d.Count==t.Count;}
+static List<string[]> P(string t){var r=new List<string[]>();var w=new List<string>();
+var f=new StringBuilder();bool q=false;
+t+="\n";for(int i=0;i<t.Length;i++){char c=t[i];
+if(q){if(c!=34)f.Append(c);else if(t[i+1]==34){f.Append(c);i++;}else q=false;}
+else if(c==34&&f.Length==0)q=true;
+else if(c==44){w.Add(f.ToString());f.Length=0;}
+else if(c==10||c==13){if(c==13&&t[i+1]==10)i++;w.Add(f.ToString());f.Length=0;
+if(string.Join("",w).Length>0)r.Add(w.ToArray());w.Clear();}
+else f.Append(c);}
+return r;}
+static uint[] T;static FileStream F;static DeflateStream Z;static uint CR;static long P0,UL;
+static List<string> ZN=new List<string>();static List<long> ZO=new List<long>();
+static List<uint> ZC=new List<uint>();static List<long> ZS=new List<long>(),ZU=new List<long>();
+static byte[] UB(string s){return new UTF8Encoding(false).GetBytes(s);}
+static void W32(uint v){for(int i=0;i<4;i++)F.WriteByte((byte)(v>>(i*8)));}
+static void W16(int v){F.WriteByte((byte)v);F.WriteByte((byte)(v>>8));}
+static void Begin(string n){ZN.Add(n);ZO.Add(F.Position);
+W32(0x04034b50);W16(20);W16(0);W16(8);W16(0);W16(0x21);W32(0);W32(0);W32(0);
+var b=UB(n);W16(b.Length);W16(0);F.Write(b,0,b.Length);
+P0=F.Position;UL=0;CR=0xFFFFFFFF;Z=new DeflateStream(F,CompressionMode.Compress,true);}
+static void Put(string s){var b=UB(s);Z.Write(b,0,b.Length);UL+=b.Length;
+for(int i=0;i<b.Length;i++)CR=T[(CR^b[i])&255]^(CR>>8);}
+static void End(){Z.Close();long e=F.Position;int i=ZN.Count-1;
+ZC.Add(~CR);ZS.Add(e-P0);ZU.Add(UL);
+F.Position=ZO[i]+14;W32(ZC[i]);W32((uint)ZS[i]);W32((uint)ZU[i]);F.Position=e;}
+static void One(string n,string s){Begin(n);Put(s);End();}
+static string X(string v){var b=new StringBuilder();
+foreach(char c in v){if(c==38)b.Append("&amp;");else if(c==60)b.Append("&lt;");
+else if(c==62)b.Append("&gt;");else if(c<32&&c!=9&&c!=10&&c!=13)b.Append((char)32);else b.Append(c);}
+return b.ToString();}
+static string CL(int i){string s="";i++;while(i>0){s=(char)(64+(i-1)%26+1)+s;i=(i-1)/26;}return s;}
+public static string Run(string pa,string pb,string pl,string po){
+string D0="\u5dee\u5206",DD=D0+"\u3042\u308a",LA="v12\u306e\u307f",LB="v15\u306e\u307f",E="(\u7a7a)";
+var A=P(R(pa));var B=P(R(pb));var na=A[0];A.RemoveAt(0);
+var ha=Array.ConvertAll(na,N);var hb=Array.ConvertAll(B[0],N);B.RemoveAt(0);
+bool ic=false;var K=new List<string>();var W=new List<Regex>();var WN=new List<string>();
+if(pl!="")foreach(var s0 in R(pl).Split((char)10)){var s=s0.Trim();if(s==""||s[0]==35)continue;
+if(s[0]==64){var kv=(s+"=").Substring(1).Split((char)61);var k=N(kv[0]);var v=N(kv[1]);
+if(k=="CASE")ic=v=="IGNORE";if(k=="KEY")K.Add(v);}
+else foreach(var e in s.Split((char)44)){WN.Add(e.Trim());
+W.Add(new Regex("^"+Regex.Escape(N(e)).Replace("\\\x2a",".\x2a")+"$"));}}
+var M=new List<int[]>();
+for(int i=0;i<ha.Length;i++){int j=Array.IndexOf(hb,ha[i]);if(ha[i]!=""&&j>=0)M.Add(new[]{i,j});}
+var ky=new List<int[]>();
+foreach(var k in K)foreach(var p in M)if(ha[p[0]]==k){ky.Add(p);break;}
+if(ky.Count==0)foreach(var p in M)if(U(A,p[0])&&U(B,p[1])){ky.Add(p);break;}
+if(ky.Count==0){if(M.Count==0)throw new Exception("\u5171\u901a\u5217\u306a\u3057");ky.Add(M[0]);}
+var C=new List<int[]>();var hit=new bool[W.Count];
+foreach(var p in M){bool ok=W.Count==0||ky.Contains(p);
+for(int x=0;x<W.Count;x++)if(W[x].IsMatch(ha[p[0]]))ok=hit[x]=true;
+if(ok)C.Add(p);}
+Func<string,string> n=z=>ic?z.Trim().ToUpper():z.Trim();
+Func<string[],int,string> key=(row,side)=>{var b="";foreach(var p in ky)b+=n(G(row,p[side]))+"\0";return b;};
+var m=new Dictionary<string,QQ>();var ord=new List<QQ>();
+foreach(var r in B){var k=key(r,1);QQ q;if(!m.TryGetValue(k,out q)){q=new QQ();m[k]=q;ord.Add(q);}q.Enqueue(r);}
+int nc=C.Count;var cl=new string[nc];var cnt=new int[4];var dc=new bool[nc];
+T=new uint[256];for(uint i=0;i<256;i++){uint c=i;
+for(int k=0;k<8;k++)c=(c&1)!=0?0xEDB88320^(c>>1):c>>1;T[i]=c;}
+var cn=new string[nc+1];for(int x=0;x<=nc;x++)cn[x]=CL(x);
+string NS="http://schemas.openxmlformats.org/",MN=NS+"spreadsheetml/2006/main",
+RL=NS+"officeDocument/2006/relationships",XD="<?xml version=\"1.0\" encoding=\"UTF-8\"?>";
+ZN.Clear();ZO.Clear();ZC.Clear();ZS.Clear();ZU.Clear();F=File.Create(po);
+One("[Content_Types].xml",XD+"<Types xmlns=\""+NS+"package/2006/content-types\">"+
+"<Default Extension=\"rels\" ContentType=\"application/vnd.openxmlformats-package.relationships+xml\"/>"+
+"<Default Extension=\"xml\" ContentType=\"application/xml\"/>"+
+"<Override PartName=\"/xl/workbook.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml\"/>"+
+"<Override PartName=\"/xl/worksheets/sheet1.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml\"/>"+
+"<Override PartName=\"/xl/styles.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml\"/></Types>");
+One("_rels/.rels",XD+"<Relationships xmlns=\""+NS+"package/2006/relationships\">"+
+"<Relationship Id=\"rId1\" Type=\""+RL+"/officeDocument\" Target=\"xl/workbook.xml\"/></Relationships>");
+One("xl/workbook.xml",XD+"<workbook xmlns=\""+MN+"\" xmlns:r=\""+RL+"\"><sheets>"+
+"<sheet name=\"diff\" sheetId=\"1\" r:id=\"rId1\"/></sheets></workbook>");
+One("xl/_rels/workbook.xml.rels",XD+"<Relationships xmlns=\""+NS+"package/2006/relationships\">"+
+"<Relationship Id=\"rId1\" Type=\""+RL+"/worksheet\" Target=\"worksheets/sheet1.xml\"/>"+
+"<Relationship Id=\"rId2\" Type=\""+RL+"/styles\" Target=\"styles.xml\"/></Relationships>");
+One("xl/styles.xml",XD+"<styleSheet xmlns=\""+MN+"\"><fonts count=\"2\"><font><sz val=\"11\"/></font>"+
+"<font><sz val=\"11\"/><b/></font></fonts><fills count=\"3\"><fill><patternFill patternType=\"none\"/></fill>"+
+"<fill><patternFill patternType=\"gray125\"/></fill>"+
+"<fill><patternFill patternType=\"solid\"><fgColor rgb=\"FFFFFF00\"/><bgColor indexed=\"64\"/>"+
+"</patternFill></fill></fills><borders count=\"1\"><border/></borders>"+
+"<cellStyleXfs count=\"1\"><xf/></cellStyleXfs><cellXfs count=\"3\"><xf xfId=\"0\"/>"+
+"<xf xfId=\"0\" fillId=\"2\" applyFill=\"1\"/><xf xfId=\"0\" fontId=\"1\" applyFont=\"1\"/>"+
+"</cellXfs><cellStyles count=\"1\"><cellStyle name=\"Normal\" xfId=\"0\" builtinId=\"0\"/>"+
+"</cellStyles></styleSheet>");
+Begin("xl/worksheets/sheet1.xml");
+Put(XD+"<worksheet xmlns=\""+MN+"\"><sheetViews><sheetView tabSelected=\"1\" workbookViewId=\"0\">"+
+"<pane ySplit=\"1\" topLeftCell=\"A2\" activePane=\"bottomLeft\" state=\"frozen\"/></sheetView>"+
+"</sheetViews><sheetData>");
+var sb=new StringBuilder();int rw=0;
+Action<string,int> wr=(st,sy)=>{rw++;sb.Append("<row r=\"").Append(rw).Append("\">");
+for(int y=0;y<=nc;y++){string v=y==0?st:cl[y-1];if(v=="")continue;
+int sx=sy>0?sy:(y>0&&dc[y-1]?1:0);
+sb.Append("<c r=\"").Append(cn[y]).Append(rw).Append("\"");
+if(sx>0)sb.Append(" s=\"").Append(sx).Append("\"");
+sb.Append(" t=\"inlineStr\"><is><t xml:space=\"preserve\">").Append(X(v)).Append("</t></is></c>");}
+sb.Append("</row>");if(sb.Length>60000){Put(sb.ToString());sb.Length=0;}};
+for(int x=0;x<nc;x++)cl[x]=na[C[x][0]].Trim();
+wr(D0,2);
+foreach(var r in A){QQ q;string[] s=m.TryGetValue(key(r,0),out q)&&q.Count>0?q.Dequeue():null;bool df=false;
+for(int x=0;x<nc;x++){var va=G(r,C[x][0]);cl[x]=va;dc[x]=false;if(s==null)continue;var vb=G(s,C[x][1]);
+if(va!=vb&&n(va)!=n(vb)){df=dc[x]=true;cl[x]=(va==""?E:va)+" \u2192 "+(vb==""?E:vb);}}
+if(s==null){wr(LA,0);cnt[2]++;}else{wr(df?DD:"",0);cnt[df?1:0]++;}}
+Array.Clear(dc,0,nc);
+foreach(var q in ord)foreach(var s in q){for(int x=0;x<nc;x++)cl[x]=G(s,C[x][1]);wr(LB,0);cnt[3]++;}
+Put(sb+"</sheetData><autoFilter ref=\"A1:"+cn[nc]+rw+"\"/></worksheet>");End();
+long cd=F.Position;
+for(int i=0;i<ZN.Count;i++){var b=UB(ZN[i]);
+W32(0x02014b50);W16(20);W16(20);W16(0);W16(8);W16(0);W16(0x21);
+W32(ZC[i]);W32((uint)ZS[i]);W32((uint)ZU[i]);
+W16(b.Length);W16(0);W16(0);W16(0);W16(0);W32(0);W32((uint)ZO[i]);
+F.Write(b,0,b.Length);}
+long cl2=F.Position-cd;
+W32(0x06054b50);W16(0);W16(0);W16(ZN.Count);W16(ZN.Count);W32((uint)cl2);W32((uint)cd);W16(0);
+F.Close();
+var kn="";foreach(var p in ky)kn+=na[p[0]].Trim()+" ";
+var ms="";for(int x=0;x<W.Count;x++)if(!hit[x])ms+=WN[x]+", ";
+return DD+" "+cnt[1]+" / \u4e00\u81f4 "+cnt[0]+" / "+LA+" "+cnt[2]+" / "+LB+" "+cnt[3]+
+"\n\u30ad\u30fc: "+kn+"\n\u898b\u3064\u304b\u3089\u306a\u3044: "+ms+"\n"+po;}}
+'
+[Cucm]::Run($v12,$v15,$list,(Join-Path $d ('cucm-diff-'+(Get-Date -f yyyyMMdd-HHmmss)+'.xlsx')))
