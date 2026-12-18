@@ -1,0 +1,1297 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>CUCM エクスポート比較</title>
+<meta name="claude:search" content="Cisco Unified Communications Manager (CUCM) の v12 と v15 のエクスポート CSV を 2 つ読み込み、両方にあるカラムだけを突き合わせて差分を出すツールです。カラムの並び順の違いは自動で吸収し、比較するカラムは リスト.txt で絞り込めます。結果は画面のプレビューで確認でき、差分のセルを黄色にした Excel (xlsx) または CSV として保存できます。CSV 差分ツール、設定比較ツール、電話帳の突き合わせとも呼べます。">
+<style>
+:root {
+  color-scheme: light;
+  --bg: #EEF1F4;
+  --surface: #FFFFFF;
+  --ink: #18212B;
+  --muted: #5A6675;
+  --line: #D3D9E0;
+  --v12: #3B5BA5;
+  --v12-soft: #E3E9F6;
+  --v15: #17765A;
+  --v15-soft: #DDF0E9;
+  --mark: #FFE08A;
+  --mark-ink: #3A2C00;
+  --nul: #BBDDFF;
+  --nul-ink: #0C2E4E;
+  --warn: #9A4A00;
+  --warn-soft: #FBEBD8;
+  --btn: #18212B;
+  --btn-ink: #FFFFFF;
+  box-sizing: border-box;
+  padding-top: env(safe-area-inset-top, 0px);
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --bg: #11151A;
+    --surface: #1A2028;
+    --ink: #E7EBF0;
+    --muted: #9BA7B6;
+    --line: #2F3844;
+    --v12: #93ACEC;
+    --v12-soft: #222C44;
+    --v15: #6ED0A8;
+    --v15-soft: #18332B;
+    --mark: #5C4708;
+    --mark-ink: #FFE9A8;
+    --nul: #1C3A5A;
+    --nul-ink: #CFE4FF;
+    --warn: #F0A860;
+    --warn-soft: #3A2A14;
+    --btn: #E7EBF0;
+    --btn-ink: #11151A;
+  }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #11151A;
+  --surface: #1A2028;
+  --ink: #E7EBF0;
+  --muted: #9BA7B6;
+  --line: #2F3844;
+  --v12: #93ACEC;
+  --v12-soft: #222C44;
+  --v15: #6ED0A8;
+  --v15-soft: #18332B;
+  --mark: #5C4708;
+  --mark-ink: #FFE9A8;
+  --nul: #1C3A5A;
+  --nul-ink: #CFE4FF;
+  --warn: #F0A860;
+  --warn-soft: #3A2A14;
+  --btn: #E7EBF0;
+  --btn-ink: #11151A;
+}
+*, *::before, *::after { box-sizing: inherit; }
+html { scroll-padding-top: env(safe-area-inset-top, 0px); }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font-family: "BIZ UDPGothic", "Hiragino Sans", "Yu Gothic UI", "Meiryo", sans-serif;
+  font-size: 15px;
+  line-height: 1.7;
+  -webkit-text-size-adjust: 100%;
+}
+.page { max-width: 1120px; margin: 0 auto; padding: 2.5rem 1.25rem 4rem; }
+h1 { font-size: 1.9rem; line-height: 1.3; margin: 0 0 .5rem; font-weight: 700; letter-spacing: .01em; }
+.lead { margin: 0; color: var(--muted); max-width: 44em; }
+h2 { font-size: 1.1rem; margin: 0 0 1rem; font-weight: 700; }
+h2 .n { color: var(--muted); font-weight: 400; margin-right: .5em; font-variant-numeric: tabular-nums; }
+section { margin-top: 2.5rem; }
+[hidden] { display: none !important; }
+
+/* 1. files */
+.files { display: grid; grid-template-columns: 1fr auto 1fr; gap: .75rem; align-items: stretch; }
+.files .arrow { align-self: center; font-size: 1.5rem; color: var(--muted); }
+.drop {
+  display: block; position: relative; cursor: pointer;
+  background: var(--surface); border: 1.5px dashed var(--line); border-radius: 10px;
+  padding: 1.1rem 1.2rem; min-height: 7.5rem;
+}
+.drop.a { border-left: 5px solid var(--v12); }
+.drop.b { border-left: 5px solid var(--v15); }
+.drop.over { border-style: solid; background: var(--v12-soft); }
+.drop.b.over { background: var(--v15-soft); }
+.drop.loaded { border-style: solid; }
+.drop input { position: absolute; inset: 0; opacity: 0; width: 100%; height: 100%; cursor: pointer; }
+.drop:focus-within { outline: 2px solid var(--ink); outline-offset: 2px; }
+.drop .ver { font-weight: 700; font-size: 1.05rem; }
+.drop.a .ver { color: var(--v12); }
+.drop.b .ver { color: var(--v15); }
+.drop .hint { color: var(--muted); margin-top: .15rem; }
+.drop .fname { font-weight: 700; margin-top: .15rem; overflow-wrap: anywhere; }
+.drop .meta { color: var(--muted); font-size: .9rem; font-variant-numeric: tabular-nums; }
+.listzone {
+  margin-top: .75rem; background: var(--surface); border: 1.5px dashed var(--line); border-radius: 10px;
+  padding: .9rem 1.2rem; display: flex; flex-wrap: wrap; gap: .6rem 1.5rem; align-items: center; justify-content: space-between;
+}
+.listzone.over { border-style: solid; background: var(--mark); color: var(--mark-ink); }
+.listzone.loaded { border-style: solid; }
+.lz-main { flex: 1 1 22rem; min-width: 0; }
+.lz-title { font-weight: 700; }
+.lz-title small { font-weight: 400; color: var(--muted); font-size: .88rem; margin-left: .5em; }
+.lz-body { color: var(--muted); }
+.lz-body .fname { color: var(--ink); font-weight: 700; overflow-wrap: anywhere; }
+.lz-body .meta { font-size: .9rem; }
+.lz-actions { display: flex; flex-wrap: wrap; gap: .5rem; }
+.ghost {
+  font: inherit; color: var(--ink); background: var(--surface); border: 1px solid var(--ink); border-radius: 8px;
+  padding: .4rem .9rem; cursor: pointer; position: relative; display: inline-block;
+}
+.ghost input { position: absolute; inset: 0; opacity: 0; width: 100%; height: 100%; cursor: pointer; }
+.ghost:focus-within { outline: 2px solid var(--ink); outline-offset: 2px; }
+.howto { margin-top: .5rem; }
+.howto .inner { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 1rem 1.25rem; margin-top: .5rem; display: grid; grid-template-columns: minmax(0, 15rem) 1fr; gap: 1rem 2rem; }
+.howto pre { margin: 0; font-family: ui-monospace, "SFMono-Regular", "Consolas", "BIZ UDGothic", monospace; font-size: .88rem; line-height: 1.6; background: var(--bg); border-radius: 6px; padding: .7rem .9rem; overflow-x: auto; }
+.howto ul { margin: 0; padding-left: 1.2em; }
+.howto code { font-family: ui-monospace, "SFMono-Regular", "Consolas", monospace; font-size: .92em; background: var(--bg); padding: 0 .3em; border-radius: 3px; }
+.warn ul { margin: .25rem 0 0; padding-left: 1.2em; }
+.under { margin-top: .75rem; display: flex; gap: .4rem 1.5rem; flex-wrap: wrap; align-items: center; }
+.under .msg { color: var(--muted); font-size: .9rem; }
+.linkbtn { background: none; border: 0; padding: 0; font: inherit; color: var(--ink); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.linkbtn:focus-visible, button:focus-visible, select:focus-visible, summary:focus-visible, input[type="checkbox"]:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+.error { color: var(--warn); background: var(--warn-soft); border-radius: 8px; padding: .6rem .9rem; margin-top: .75rem; }
+
+/* 2. columns + options */
+.panel { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 1.25rem; }
+.colsum { margin: 0 0 .6rem; }
+.colsum b { font-variant-numeric: tabular-nums; }
+.bar { display: flex; height: 14px; border-radius: 7px; overflow: hidden; background: var(--line); }
+.bar span { display: block; min-width: 3px; }
+.bar .ba { background: var(--v12); }
+.bar .bc { background: var(--ink); }
+.bar .bb { background: var(--v15); }
+.legend { display: flex; flex-wrap: wrap; gap: .25rem 1.25rem; margin-top: .5rem; font-size: .9rem; color: var(--muted); }
+.legend i { display: inline-block; width: .7em; height: .7em; border-radius: 2px; margin-right: .4em; }
+details { margin-top: .75rem; }
+summary { cursor: pointer; width: fit-content; }
+.names { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; margin-top: .6rem; font-size: .9rem; }
+.names h3 { font-size: .9rem; margin: 0 0 .3rem; }
+.names .ha { color: var(--v12); }
+.names .hb { color: var(--v15); }
+.names ul { margin: 0; padding-left: 1.2em; max-height: 14rem; overflow: auto; }
+.names .none { color: var(--muted); }
+.opts { display: grid; grid-template-columns: 1fr 1fr; gap: 1.25rem 2rem; margin-top: 1.25rem; padding-top: 1.25rem; border-top: 1px solid var(--line); }
+.opt > label, .opt > .lab { display: block; font-weight: 700; margin-bottom: .3rem; }
+.opt .note { color: var(--muted); font-size: .88rem; margin: .3rem 0 0; }
+.opt.wide { grid-column: 1 / -1; }
+select {
+  font: inherit; color: var(--ink); background: var(--surface);
+  border: 1px solid var(--line); border-radius: 6px; padding: .4rem .5rem; max-width: 100%;
+}
+.keys { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; }
+.keys .k { display: inline-flex; align-items: center; gap: .25rem; }
+.keys .rm { border: 1px solid var(--line); background: var(--surface); color: var(--ink); border-radius: 6px; width: 2rem; height: 2.2rem; cursor: pointer; font: inherit; }
+.checks { display: grid; gap: .35rem; }
+.checks label { display: flex; gap: .55rem; align-items: baseline; cursor: pointer; }
+.checks input { accent-color: var(--ink); transform: translateY(2px); }
+
+/* 3. result */
+.stats { display: flex; flex-wrap: wrap; gap: .5rem 2.25rem; align-items: baseline; }
+.stat .num { font-size: 1.7rem; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1.2; }
+.stat .unit { font-size: .9rem; margin-left: .15em; }
+.stat .lbl { display: block; color: var(--muted); font-size: .9rem; }
+.stat.diff .num { background: linear-gradient(transparent 62%, var(--mark) 62%); padding: 0 .1em; }
+.stat.nul .num { background: linear-gradient(transparent 62%, var(--nul) 62%); padding: 0 .1em; }
+.chip.n { background: var(--nul); color: var(--nul-ink); }
+.stat.oa .num { color: var(--v12); }
+.stat.ob .num { color: var(--v15); }
+.save { margin-top: 1.25rem; display: flex; flex-wrap: wrap; gap: .75rem 1rem; align-items: center; }
+.primary {
+  font: inherit; font-weight: 700; background: var(--btn); color: var(--btn-ink);
+  border: 0; border-radius: 8px; padding: .65rem 1.2rem; cursor: pointer;
+}
+.primary:disabled { opacity: .45; cursor: default; }
+.savemsg { color: var(--muted); font-size: .9rem; }
+.warn { color: var(--warn); background: var(--warn-soft); border-radius: 8px; padding: .6rem .9rem; margin-top: 1rem; }
+.coldiff { margin-top: 1.25rem; }
+.coldiff p { margin: 0 0 .4rem; font-weight: 700; }
+.chips { display: flex; flex-wrap: wrap; gap: .35rem .4rem; max-height: 9.5rem; overflow: auto; }
+.chip { background: var(--mark); color: var(--mark-ink); border-radius: 4px; padding: .05rem .5rem; font-size: .88rem; white-space: nowrap; }
+.chip b { font-variant-numeric: tabular-nums; margin-left: .4em; }
+.pvhead { display: flex; flex-wrap: wrap; gap: .5rem 1.5rem; align-items: baseline; justify-content: space-between; margin: 1.75rem 0 .5rem; }
+.pvhead h3 { font-size: 1rem; margin: 0; }
+.pvhead label { display: flex; gap: .5rem; align-items: baseline; cursor: pointer; }
+.pvhead input { accent-color: var(--ink); transform: translateY(2px); }
+.tablewrap { overflow: auto; max-height: 70vh; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; }
+table { border-collapse: separate; border-spacing: 0; font-size: .86rem; line-height: 1.45; }
+th, td { padding: .35rem .65rem; border-bottom: 1px solid var(--line); border-right: 1px solid var(--line); text-align: left; white-space: nowrap; max-width: 26rem; overflow: hidden; text-overflow: ellipsis; }
+thead th { position: sticky; top: 0; background: var(--bg); font-weight: 700; z-index: 2; }
+th.st, td.st { position: sticky; left: 0; z-index: 1; background: var(--surface); font-weight: 700; min-width: 5.5rem; }
+thead th.st { z-index: 3; background: var(--bg); }
+td.d { background: var(--mark); color: var(--mark-ink); }
+td.d.n { background: var(--nul); color: var(--nul-ink); }
+td.d .old { text-decoration: line-through; text-decoration-thickness: 1px; opacity: .75; }
+td.d .new { font-weight: 700; }
+td.st.s-diff { box-shadow: inset 4px 0 0 var(--mark); }
+td.st.s-nul { box-shadow: inset 4px 0 0 var(--nul); }
+td.st.s-a { color: var(--v12); box-shadow: inset 4px 0 0 var(--v12); }
+td.st.s-b { color: var(--v15); box-shadow: inset 4px 0 0 var(--v15); }
+tr.r-a td:not(.st) { background: var(--v12-soft); }
+tr.r-b td:not(.st) { background: var(--v15-soft); }
+.pvnote { color: var(--muted); font-size: .88rem; margin: .5rem 0 0; }
+
+@media (max-width: 720px) {
+  .page { padding-top: 1.5rem; }
+  h1 { font-size: 1.5rem; }
+  .files { grid-template-columns: 1fr; }
+  .files .arrow { justify-self: center; transform: rotate(90deg); }
+  .opts, .names, .howto .inner { grid-template-columns: 1fr; }
+}
+</style>
+</head>
+<body>
+<div class="page">
+  <header>
+    <h1>CUCM エクスポート比較</h1>
+    <p class="lead">v12 と v15 のエクスポート CSV を、両方にあるカラムだけで突き合わせます。比較するカラムは、リスト.txt で絞り込めます。ファイルはこのブラウザの中だけで処理され、外部には送信されません。</p>
+  </header>
+
+  <section aria-labelledby="h-files">
+    <h2 id="h-files"><span class="n">1</span>ファイルを選ぶ</h2>
+    <div class="files">
+      <label class="drop a" id="dropA">
+        <input type="file" id="fileA" accept=".csv,.txt,.tsv,text/csv">
+        <div class="ver">v12 の CSV</div>
+        <div class="body"><div class="hint">クリックして選ぶか、ここにドロップ</div></div>
+      </label>
+      <div class="arrow" aria-hidden="true">→</div>
+      <label class="drop b" id="dropB">
+        <input type="file" id="fileB" accept=".csv,.txt,.tsv,text/csv">
+        <div class="ver">v15 の CSV</div>
+        <div class="body"><div class="hint">クリックして選ぶか、ここにドロップ</div></div>
+      </label>
+    </div>
+    <div class="listzone" id="listZone">
+      <div class="lz-main">
+        <div class="lz-title">比較するカラムのリスト<small>なくても比較できます</small></div>
+        <div class="lz-body" id="listBody"></div>
+      </div>
+      <div class="lz-actions">
+        <label class="ghost"><input type="file" id="fileL" accept=".txt,text/plain">リスト.txt を選ぶ</label>
+        <button type="button" class="ghost" id="listClear" hidden>リストを外す</button>
+      </div>
+    </div>
+    <div class="under">
+      <button type="button" class="linkbtn" id="tpl">リスト.txt のひな形を保存</button>
+      <button type="button" class="linkbtn" id="sample">サンプルデータで動きを確かめる</button>
+      <span class="msg" id="listMsg" role="status"></span>
+    </div>
+    <details class="howto">
+      <summary>リスト.txt の書き方</summary>
+      <div class="inner">
+        <pre>@CASE=IGNORE
+@KEY=Device Name
+Device Name
+Description
+Device Pool
+Directory Number *
+# この行はメモ</pre>
+        <ul>
+          <li>比較したいカラム名を 1 行に 1 つ書きます。CSV の 1 行目をそのまま貼り付けても読み取ります。</li>
+          <li>先頭に <code>@CASE=IGNORE</code> と書くと、値の大文字と小文字の違いを無視します(ABC と abc は一致)。<code>@CASE=STRICT</code> と書くと、違いを差分として扱います。</li>
+          <li><code>@KEY=</code> は、同じ行とみなすためのカラムです。複数行書くと組み合わせて使います。省略すると自動で選びます。</li>
+          <li><code>*</code> は任意の文字の代わりです。<code>Directory Number *</code> で、番号付きのカラムをまとめて指定できます。</li>
+          <li><code>#</code> で始まる行はメモとして読み飛ばします。カラム名の大文字と小文字は区別せずに探します。</li>
+        </ul>
+      </div>
+    </details>
+    <div class="error" id="fileError" role="alert" hidden></div>
+  </section>
+
+  <section aria-labelledby="h-opts" id="secOpts" hidden>
+    <h2 id="h-opts"><span class="n">2</span>比較のしかたを決める</h2>
+    <div class="panel">
+      <p class="colsum" id="colsum"></p>
+      <div class="bar" id="bar" aria-hidden="true"></div>
+      <div class="legend">
+        <span><i style="background:var(--v12)"></i>v12 だけにあるカラム</span>
+        <span><i style="background:var(--ink)"></i>両方にあるカラム(比較対象)</span>
+        <span><i style="background:var(--v15)"></i>v15 だけにあるカラム</span>
+      </div>
+      <details>
+        <summary>比較から外れるカラムを確認する</summary>
+        <div class="names">
+          <div><h3 class="ha">v12 だけ</h3><div id="onlyA"></div></div>
+          <div><h3 class="hb">v15 だけ</h3><div id="onlyB"></div></div>
+        </div>
+      </details>
+
+      <div class="opts">
+        <div class="opt wide">
+          <span class="lab" id="keyLab">同じ行とみなすためのカラム</span>
+          <div class="keys" id="keys" role="group" aria-labelledby="keyLab"></div>
+          <p class="note">このカラムの値が同じ行どうしを比べます(例: Device Name、User ID)。1 つで決まらないときは、Directory Number と Route Partition のように組み合わせてください。</p>
+        </div>
+        <div class="opt">
+          <label for="rowsel">出力する行</label>
+          <select id="rowsel">
+            <option value="all">すべての行</option>
+            <option value="diff">差分のある行だけ</option>
+          </select>
+        </div>
+        <div class="opt">
+          <label for="colsel">出力するカラム</label>
+          <select id="colsel">
+            <option value="all">すべてのカラム</option>
+            <option value="diff">差分のあるカラムだけ</option>
+          </select>
+          <p class="note">対応付けに使うカラムは、どの行か分かるように必ず残します。</p>
+        </div>
+        <div class="opt">
+          <label for="order">出力するカラムの並び</label>
+          <select id="order">
+            <option value="a">v12 の並び順</option>
+            <option value="b">v15 の並び順</option>
+          </select>
+        </div>
+        <div class="opt wide">
+          <span class="lab">細かい設定</span>
+          <div class="checks">
+            <label><input type="checkbox" id="optTrim" checked><span>値の前後の空白の違いは無視する</span></label>
+            <label><input type="checkbox" id="optCase"><span>大文字と小文字の違いは無視する</span></label>
+            <label><input type="checkbox" id="optNull"><span>NULL と空欄の違いは無視する</span></label>
+            <label><input type="checkbox" id="optCols"><span>差分のあったカラム名を B 列に書き出す</span></label>
+          </div>
+          <p class="note">NULL と空欄の違いを無視すると、その違いだけの行は A 列が「NULLの差分」になり、セルは青で塗ります。ほかに値の違いもある行は、これまでどおり「差分あり」です。</p>
+        </div>
+      </div>
+    </div>
+    <div class="warn" id="listWarn" hidden></div>
+    <div class="error" id="colError" role="alert" hidden></div>
+  </section>
+
+  <section aria-labelledby="h-res" id="secRes" hidden>
+    <h2 id="h-res"><span class="n">3</span>結果を確認して保存する</h2>
+    <div class="stats" id="stats"></div>
+    <div class="warn" id="dupWarn" hidden></div>
+    <div class="save">
+      <button type="button" class="primary" id="save">Excel で保存（差分セルに色付き）</button>
+      <button type="button" class="ghost" id="saveCsv">CSV で保存</button>
+      <span class="savemsg" id="saveMsg" role="status"></span>
+    </div>
+    <div class="coldiff" id="coldiff" hidden>
+      <p>差分のあったカラムと行数</p>
+      <div class="chips" id="chips"></div>
+    </div>
+    <div class="pvhead">
+      <h3>プレビュー</h3>
+      <span class="savemsg">保存するファイルと同じ行とカラムを表示しています。</span>
+    </div>
+    <div class="tablewrap" id="tablewrap" tabindex="0" aria-label="比較結果のプレビュー"></div>
+    <p class="pvnote" id="pvnote"></p>
+  </section>
+</div>
+
+<script id="core">
+/* ---------- core (DOM に依存しない処理) ---------- */
+function parseCSV(text) {
+  if (text.charCodeAt(0) === 0xFEFF) text = text.slice(1);
+  var nl = text.indexOf('\n');
+  var first = nl < 0 ? text : text.slice(0, nl);
+  var delim = first.split('\t').length > first.split(',').length ? '\t' : ',';
+  var rows = [], row = [], field = '', i = 0, n = text.length, inQ = false, c;
+  while (i < n) {
+    c = text[i];
+    if (inQ) {
+      if (c === '"') {
+        if (text[i + 1] === '"') { field += '"'; i += 2; continue; }
+        inQ = false; i++; continue;
+      }
+      field += c; i++; continue;
+    }
+    if (c === '"' && field === '') { inQ = true; i++; continue; }
+    if (c === delim) { row.push(field); field = ''; i++; continue; }
+    if (c === '\r' || c === '\n') {
+      if (c === '\r' && text[i + 1] === '\n') i++;
+      row.push(field); field = ''; rows.push(row); row = []; i++; continue;
+    }
+    field += c; i++;
+  }
+  if (field !== '' || row.length) { row.push(field); rows.push(row); }
+  return rows.filter(function (r) {
+    for (var j = 0; j < r.length; j++) if (r[j] !== '') return true;
+    return false;
+  });
+}
+
+function headerInfo(row) {
+  var seen = new Map(), out = [];
+  row.forEach(function (h, idx) {
+    var name = String(h == null ? '' : h).replace(/\s+/g, ' ').trim();
+    if (!name) return;
+    var base = name.toUpperCase();
+    var c = (seen.get(base) || 0) + 1;
+    seen.set(base, c);
+    out.push({ idx: idx, name: c > 1 ? name + ' (' + c + ')' : name, key: c > 1 ? base + '#' + c : base });
+  });
+  return out;
+}
+
+function matchColumns(hA, hB, order) {
+  var mA = new Map(hA.map(function (h) { return [h.key, h]; }));
+  var mB = new Map(hB.map(function (h) { return [h.key, h]; }));
+  var base = order === 'b' ? hB : hA;
+  var cols = base.filter(function (h) { return mA.has(h.key) && mB.has(h.key); })
+    .map(function (h) { return { key: h.key, name: h.name, a: mA.get(h.key).idx, b: mB.get(h.key).idx }; });
+  return {
+    cols: cols,
+    onlyA: hA.filter(function (h) { return !mB.has(h.key); }).map(function (h) { return h.name; }),
+    onlyB: hB.filter(function (h) { return !mA.has(h.key); }).map(function (h) { return h.name; })
+  };
+}
+
+function cell(row, idx) { var v = row[idx]; return v == null ? '' : String(v); }
+
+function compare(rowsA, rowsB, cols, opts) {
+  var norm = function (s) {
+    if (opts.trim) s = s.trim();
+    if (opts.ignoreCase) s = s.toLowerCase();
+    return s;
+  };
+  var empty = opts.emptyLabel == null ? '(空)' : opts.emptyLabel;
+  var keyCols = (opts.keys || []).map(function (k) {
+    return cols.find(function (c) { return c.key === k; });
+  }).filter(Boolean);
+  var byRow = keyCols.length === 0;
+  var keyOf = function (row, side) {
+    return keyCols.map(function (c) { return norm(cell(row, c[side])); }).join('\u0001');
+  };
+  // NULL と空欄の違いを「NULL の差分」として分けて数えるための判定
+  var isNullPair = function (a, b) {
+    var ta = a.trim(), tb = b.trim();
+    return (ta === '' && tb.toUpperCase() === 'NULL') || (tb === '' && ta.toUpperCase() === 'NULL');
+  };
+  var stats = {
+    same: 0, diff: 0, nul: 0, onlyA: 0, onlyB: 0, dupA: 0, dupB: 0,
+    colDiffs: cols.map(function () { return 0; }),
+    colNulls: cols.map(function () { return 0; })
+  };
+  var out = [];
+  var usedB = new Uint8Array(rowsB.length);
+  var mapB = new Map();
+  if (!byRow) {
+    rowsB.forEach(function (r, j) {
+      var k = keyOf(r, 'b'), q = mapB.get(k);
+      if (q) { q.list.push(j); } else { mapB.set(k, { list: [j], pos: 0 }); }
+    });
+    mapB.forEach(function (q) { if (q.list.length > 1) stats.dupB++; });
+    var seenA = new Map();
+    rowsA.forEach(function (r) { var k = keyOf(r, 'a'); seenA.set(k, (seenA.get(k) || 0) + 1); });
+    seenA.forEach(function (n) { if (n > 1) stats.dupA++; });
+  }
+  rowsA.forEach(function (ra, i) {
+    var j = -1;
+    if (byRow) { if (i < rowsB.length) j = i; }
+    else {
+      var q = mapB.get(keyOf(ra, 'a'));
+      if (q && q.pos < q.list.length) j = q.list[q.pos++];
+    }
+    if (j < 0) {
+      stats.onlyA++;
+      out.push({ status: 'onlyA', cells: cols.map(function (c) { return cell(ra, c.a); }), diffs: [], nulls: [] });
+      return;
+    }
+    usedB[j] = 1;
+    var rb = rowsB[j], diffs = [], nulls = [], cells = new Array(cols.length);
+    for (var x = 0; x < cols.length; x++) {
+      var va = cell(ra, cols[x].a), vb = cell(rb, cols[x].b);
+      if (va === vb || norm(va) === norm(vb)) { cells[x] = va; continue; }
+      var text = (va === '' ? empty : va) + ' → ' + (vb === '' ? empty : vb);
+      if (opts.nullEq && isNullPair(va, vb)) {
+        cells[x] = { a: va, b: vb, text: text, nul: true };
+        nulls.push(x); stats.colNulls[x]++;
+      } else {
+        cells[x] = { a: va, b: vb, text: text };
+        diffs.push(x); stats.colDiffs[x]++;
+      }
+    }
+    var status = diffs.length ? 'diff' : (nulls.length ? 'nul' : 'same');
+    stats[status === 'diff' ? 'diff' : status === 'nul' ? 'nul' : 'same']++;
+    out.push({ status: status, cells: cells, diffs: diffs, nulls: nulls });
+  });
+  rowsB.forEach(function (rb, j) {
+    if (usedB[j]) return;
+    stats.onlyB++;
+    out.push({ status: 'onlyB', cells: cols.map(function (c) { return cell(rb, c.b); }), diffs: [], nulls: [] });
+  });
+  return { rows: out, stats: stats };
+}
+
+var STATUS_LABEL = { same: '', diff: '差分あり', nul: 'NULLの差分', onlyA: 'v12のみ', onlyB: 'v15のみ' };
+
+// opts.show: 出力するカラムの番号(省略するとすべて)
+function shownCols(cols, opts) {
+  return opts.show || cols.map(function (c, i) { return i; });
+}
+
+function buildTable(result, cols, opts) {
+  var show = shownCols(cols, opts);
+  var head = ['差分'];
+  if (opts.diffCols) head.push('差分カラム');
+  show.forEach(function (x) { head.push(cols[x].name); });
+  var table = [head];
+  result.rows.forEach(function (r) {
+    if (opts.onlyDiff && r.status === 'same') return;
+    var line = [STATUS_LABEL[r.status]];
+    if (opts.diffCols) {
+      var names = (r.diffs.length ? r.diffs : r.nulls) || [];
+      line.push(names.map(function (x) { return cols[x].name; }).join(' / '));
+    }
+    show.forEach(function (x) { var v = r.cells[x]; line.push(typeof v === 'string' ? v : v.text); });
+    table.push(line);
+  });
+  return table;
+}
+
+function toCSV(table) {
+  var q = function (v) { return /[",\r\n]|^\s|\s$/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
+  return '\uFEFF' + table.map(function (r) { return r.map(q).join(','); }).join('\r\n') + '\r\n';
+}
+
+/* ---------- Excel(xlsx)---------- */
+// buildTable と同じ並びで、セルごとの書式番号を返す(0=なし / 1=黄色 / 3=青)
+function buildMarks(result, cols, opts) {
+  var show = shownCols(cols, opts);
+  var lead = opts.diffCols ? 2 : 1, w = lead + show.length;
+  var blank = function () { var m = new Array(w); for (var i = 0; i < w; i++) m[i] = 0; return m; };
+  var marks = [blank()];
+  result.rows.forEach(function (r) {
+    if (opts.onlyDiff && r.status === 'same') return;
+    var m = blank();
+    show.forEach(function (x, p) {
+      var v = r.cells[x];
+      if (typeof v !== 'string') m[lead + p] = v.nul ? 3 : 1;
+    });
+    marks.push(m);
+  });
+  return marks;
+}
+
+function colName(i) {
+  var s = '';
+  for (i++; i > 0; i = Math.floor((i - 1) / 26)) s = String.fromCharCode(65 + (i - 1) % 26) + s;
+  return s;
+}
+
+function xmlEscape(v) {
+  return String(v)
+    .replace(/[&<>]/g, function (c) { return c === '&' ? '&amp;' : c === '<' ? '&lt;' : '&gt;'; })
+    .replace(/[\0-\x08\x0B\x0C\x0E-\x1F]/g, ' ');
+}
+
+var XLSX_NS = 'http://schemas.openxmlformats.org/';
+var XLSX_MAIN = XLSX_NS + 'spreadsheetml/2006/main';
+var XLSX_REL = XLSX_NS + 'officeDocument/2006/relationships';
+var XLSX_DECL = '<?xml version="1.0" encoding="UTF-8"?>';
+var XLSX_CT = 'application/vnd.openxmlformats-';
+var XLSX_SS = XLSX_CT + 'officedocument.spreadsheetml.';
+
+// 書式: 0=標準 / 1=黄色(差分) / 2=太字(見出し) / 3=青(NULL の差分)
+var XLSX_STYLES = XLSX_DECL + '<styleSheet xmlns="' + XLSX_MAIN + '">' +
+  '<fonts count="2"><font><sz val="11"/></font><font><sz val="11"/><b/></font></fonts>' +
+  '<fills count="4"><fill><patternFill patternType="none"/></fill>' +
+  '<fill><patternFill patternType="gray125"/></fill>' +
+  '<fill><patternFill patternType="solid"><fgColor rgb="FFFFFF00"/><bgColor indexed="64"/></patternFill></fill>' +
+  '<fill><patternFill patternType="solid"><fgColor rgb="FFBBDDFF"/><bgColor indexed="64"/></patternFill></fill></fills>' +
+  '<borders count="1"><border/></borders><cellStyleXfs count="1"><xf/></cellStyleXfs>' +
+  '<cellXfs count="4"><xf xfId="0"/><xf xfId="0" fillId="2" applyFill="1"/>' +
+  '<xf xfId="0" fontId="1" applyFont="1"/><xf xfId="0" fillId="3" applyFill="1"/></cellXfs>' +
+  '<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>';
+
+// 表全体(見出し行を含む)の範囲。オートフィルタはこの範囲にかける
+function sheetRange(table) {
+  var width = 0;
+  table.forEach(function (r) { width = Math.max(width, r.length); });
+  if (!width) width = 1;
+  var last = colName(width - 1), rows = Math.max(table.length, 1);
+  return { width: width, ref: 'A1:' + last + rows, abs: '$A$1:$' + last + '$' + rows };
+}
+
+function sheetXml(table, marks) {
+  var range = sheetRange(table), width = range.width;
+  var cn = [];
+  for (var i = 0; i < width; i++) cn.push(colName(i));
+  var out = [XLSX_DECL + '<worksheet xmlns="' + XLSX_MAIN + '">' +
+    '<sheetViews><sheetView tabSelected="1" workbookViewId="0">' +
+    '<pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/>' +
+    '</sheetView></sheetViews><sheetData>'];
+  table.forEach(function (row, y) {
+    var line = '<row r="' + (y + 1) + '">';
+    for (var x = 0; x < row.length; x++) {
+      var v = row[x];
+      if (v === '' || v == null) continue;           // 空欄はセルごと省く
+      var st = y === 0 ? 2 : ((marks[y] && marks[y][x]) || 0);
+      line += '<c r="' + cn[x] + (y + 1) + '"' + (st ? ' s="' + st + '"' : '') +
+        ' t="inlineStr"><is><t xml:space="preserve">' + xmlEscape(v) + '</t></is></c>';
+    }
+    out.push(line + '</row>');
+  });
+  out.push('</sheetData><autoFilter ref="' + range.ref + '"/></worksheet>');
+  return out.join('');
+}
+
+function xlsxParts(table, marks) {
+  var ov = function (p, t) { return '<Override PartName="/xl/' + p + '" ContentType="' + XLSX_SS + t + '+xml"/>'; };
+  var rels = function (body) {
+    return XLSX_DECL + '<Relationships xmlns="' + XLSX_NS + 'package/2006/relationships">' + body + '</Relationships>';
+  };
+  var rel = function (id, type, target) {
+    return '<Relationship Id="rId' + id + '" Type="' + XLSX_REL + '/' + type + '" Target="' + target + '"/>';
+  };
+  return [
+    ['[Content_Types].xml', XLSX_DECL + '<Types xmlns="' + XLSX_NS + 'package/2006/content-types">' +
+      '<Default Extension="rels" ContentType="' + XLSX_CT + 'package.relationships+xml"/>' +
+      '<Default Extension="xml" ContentType="application/xml"/>' +
+      ov('workbook.xml', 'sheet.main') + ov('worksheets/sheet1.xml', 'worksheet') +
+      ov('styles.xml', 'styles') + '</Types>'],
+    ['_rels/.rels', rels(rel(1, 'officeDocument', 'xl/workbook.xml'))],
+    // _xlnm._FilterDatabase は Excel 自身がオートフィルタに付ける定義。これがあると確実に有効になる
+    ['xl/workbook.xml', XLSX_DECL + '<workbook xmlns="' + XLSX_MAIN + '" xmlns:r="' + XLSX_REL + '">' +
+      '<sheets><sheet name="diff" sheetId="1" r:id="rId1"/></sheets><definedNames>' +
+      '<definedName name="_xlnm._FilterDatabase" localSheetId="0" hidden="1">diff!' +
+      sheetRange(table).abs + '</definedName></definedNames></workbook>'],
+    ['xl/_rels/workbook.xml.rels', rels(rel(1, 'worksheet', 'worksheets/sheet1.xml') + rel(2, 'styles', 'styles.xml'))],
+    ['xl/styles.xml', XLSX_STYLES],
+    ['xl/worksheets/sheet1.xml', sheetXml(table, marks)]
+  ];
+}
+
+var CRC_TABLE = (function () {
+  var t = [], c, i, k;
+  for (i = 0; i < 256; i++) {
+    c = i;
+    for (k = 0; k < 8; k++) c = (c & 1) ? (0xEDB88320 ^ (c >>> 1)) : (c >>> 1);
+    t[i] = c >>> 0;
+  }
+  return t;
+})();
+
+function crc32(bytes) {
+  var c = -1;
+  for (var i = 0; i < bytes.length; i++) c = CRC_TABLE[(c ^ bytes[i]) & 255] ^ (c >>> 8);
+  return (c ^ -1) >>> 0;
+}
+
+function putLE(n, v, arr) { for (var i = 0; i < n; i++) arr.push((v >>> (i * 8)) & 255); }
+
+// 無圧縮でも開けるが、使える環境では deflate で圧縮する
+function deflateRaw(bytes) {
+  if (typeof CompressionStream !== 'function') return Promise.resolve(null);
+  try {
+    var stream = new Blob([bytes]).stream().pipeThrough(new CompressionStream('deflate-raw'));
+    return new Response(stream).arrayBuffer().then(function (buf) { return new Uint8Array(buf); },
+      function () { return null; });
+  } catch (e) { return Promise.resolve(null); }
+}
+
+function zipBlob(files) {
+  var enc = new TextEncoder(), local = [], central = [], offset = 0, i = 0;
+  function step() {
+    if (i >= files.length) {
+      var size = central.reduce(function (s, x) { return s + x.length; }, 0), end = [];
+      putLE(4, 0x06054b50, end); putLE(4, 0, end);
+      putLE(2, files.length, end); putLE(2, files.length, end);
+      putLE(4, size, end); putLE(4, offset, end); putLE(2, 0, end);
+      return Promise.resolve(new Blob(local.concat(central, [new Uint8Array(end)]),
+        { type: XLSX_SS + 'sheet' }));
+    }
+    var name = files[i][0], raw = enc.encode(files[i][1]), nameBytes = enc.encode(name), crc = crc32(raw);
+    return deflateRaw(raw).then(function (packed) {
+      var data = packed || raw, method = packed ? 8 : 0, h = [], c = [];
+      putLE(4, 0x04034b50, h); putLE(2, 20, h); putLE(2, 0, h); putLE(2, method, h); putLE(4, 0x210000, h);
+      putLE(4, crc, h); putLE(4, data.length, h); putLE(4, raw.length, h);
+      putLE(2, nameBytes.length, h); putLE(2, 0, h);
+      putLE(4, 0x02014b50, c); putLE(2, 20, c); putLE(2, 20, c); putLE(2, 0, c); putLE(2, method, c);
+      putLE(4, 0x210000, c); putLE(4, crc, c); putLE(4, data.length, c); putLE(4, raw.length, c);
+      putLE(2, nameBytes.length, c); putLE(4, 0, c); putLE(4, 0, c); putLE(4, 0, c); putLE(4, offset, c);
+      local.push(new Uint8Array(h), nameBytes, data);
+      central.push(new Uint8Array(c), nameBytes);
+      offset += h.length + nameBytes.length + data.length;
+      i++;
+      return step();
+    });
+  }
+  return step();
+}
+
+function toXLSX(table, marks) { return zipBlob(xlsxParts(table, marks)); }
+
+function guessKey(rowsA, rowsB, cols) {
+  var limit = Math.min(cols.length, 40);
+  var uniq = function (rows, idx) {
+    var s = new Set();
+    for (var i = 0; i < rows.length; i++) {
+      var v = cell(rows[i], idx).trim();
+      if (v === '' || s.has(v)) return false;
+      s.add(v);
+    }
+    return true;
+  };
+  for (var x = 0; x < limit; x++) {
+    if (uniq(rowsA, cols[x].a) && uniq(rowsB, cols[x].b)) return cols[x].key;
+  }
+  return cols.length ? cols[0].key : null;
+}
+
+/* ---------- リスト.txt ---------- */
+function normName(s) { return String(s == null ? '' : s).replace(/\s+/g, ' ').trim().toUpperCase(); }
+
+function parseList(text) {
+  if (text.charCodeAt(0) === 0xFEFF) text = text.slice(1);
+  var out = { names: [], caseMode: null, keys: [], unknown: [] };
+  text.split(/\r\n|\r|\n/).forEach(function (line) {
+    var s = line.trim();
+    if (!s || s[0] === '#' || s[0] === '＃') return;
+    if (s[0] === '@' || s[0] === '＠') {
+      var m = s.slice(1).match(/^([^=:＝：]+)[=:＝：](.*)$/);
+      if (!m) { out.unknown.push(s); return; }
+      var name = m[1].trim().toUpperCase(), val = m[2].trim();
+      if (name === 'CASE') {
+        var v = val.toUpperCase();
+        if (/^(IGNORE|INSENSITIVE|無視|無視する|区別しない)$/.test(v)) out.caseMode = 'ignore';
+        else if (/^(STRICT|SENSITIVE|区別|区別する)$/.test(v)) out.caseMode = 'strict';
+        else out.unknown.push(s);
+      } else if (name === 'KEY' && val) { out.keys.push(val.replace(/\s+/g, ' ')); }
+      else { out.unknown.push(s); }
+      return;
+    }
+    var parts = /[,\t"]/.test(s) ? (parseCSV(s)[0] || []) : [s];
+    parts.forEach(function (p) {
+      p = String(p).replace(/\s+/g, ' ').trim();
+      if (p) out.names.push(p);
+    });
+  });
+  return out;
+}
+
+// entry に当てはまるカラムの key を返す(cols は {key, name} の配列)
+function findCols(entry, cols) {
+  var n = normName(entry);
+  if (n.indexOf('*') >= 0) {
+    var re = new RegExp('^' + n.split('*').map(function (p) {
+      return p.replace(/[.+?^${}()|[\]\\]/g, '\\$&');
+    }).join('.*') + '$');
+    return cols.filter(function (c) { return re.test(c.key) || re.test(normName(c.name)); })
+      .map(function (c) { return c.key; });
+  }
+  var hit = cols.find(function (c) { return c.key === n || normName(c.name) === n; });
+  return hit ? [hit.key] : [];
+}
+
+function resolveList(names, common, hA, hB) {
+  var sel = [], seen = new Set(), miss = { a: [], b: [], none: [] };
+  names.forEach(function (e) {
+    var ks = findCols(e, common);
+    if (ks.length) {
+      ks.forEach(function (k) { if (!seen.has(k)) { seen.add(k); sel.push(k); } });
+      return;
+    }
+    var inA = findCols(e, hA).length > 0, inB = findCols(e, hB).length > 0;
+    (inA && !inB ? miss.a : (inB && !inA ? miss.b : miss.none)).push(e);
+  });
+  return { sel: sel, miss: miss };
+}
+if (typeof module !== 'undefined') module.exports = { buildMarks: buildMarks, toXLSX: toXLSX, shownCols: shownCols, STATUS_LABEL: STATUS_LABEL, parseList: parseList, findCols: findCols, resolveList: resolveList, parseCSV: parseCSV, headerInfo: headerInfo, matchColumns: matchColumns, compare: compare, buildTable: buildTable, toCSV: toCSV, guessKey: guessKey };
+</script>
+
+<script id="ui">
+(function () {
+  var $ = function (id) { return document.getElementById(id); };
+  var S = { a: null, b: null, common: [], cols: [], keys: [], sel: null, list: null, result: null };
+  var LS_KEY = 'cucm-compare.list';
+  var PREVIEW_ROWS = 200;
+  var ROW_MODE = '__row__';
+
+  function esc(s) {
+    return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; });
+  }
+  function fmt(n) { return n.toLocaleString('ja-JP'); }
+
+  function decode(buf) {
+    var u8 = new Uint8Array(buf);
+    if (u8[0] === 0xFF && u8[1] === 0xFE) return { text: new TextDecoder('utf-16le').decode(u8), enc: 'UTF-16' };
+    try { return { text: new TextDecoder('utf-8', { fatal: true }).decode(u8), enc: 'UTF-8' }; }
+    catch (e) {
+      try { return { text: new TextDecoder('shift_jis').decode(u8), enc: 'Shift_JIS' }; }
+      catch (e2) { return { text: new TextDecoder('utf-8').decode(u8), enc: 'UTF-8' }; }
+    }
+  }
+
+  function showError(el, msg) { el.textContent = msg || ''; el.hidden = !msg; }
+
+  function setFile(side, name, text, enc) {
+    var rows = parseCSV(text);
+    var ver = side === 'a' ? 'v12' : 'v15';
+    if (rows.length < 1) {
+      showError($('fileError'), '「' + name + '」には行がありません。' + ver + ' のエクスポート CSV を選び直してください。');
+      return;
+    }
+    showError($('fileError'), '');
+    var headers = headerInfo(rows[0]);
+    S[side] = { name: name, headers: headers, rows: rows.slice(1), enc: enc };
+    var drop = $(side === 'a' ? 'dropA' : 'dropB');
+    drop.classList.add('loaded');
+    drop.querySelector('.body').innerHTML =
+      '<div class="fname">' + esc(name) + '</div>' +
+      '<div class="meta">' + fmt(rows.length - 1) + ' 行、' + fmt(headers.length) + ' カラム、' + esc(enc) + '</div>';
+    S.keys = [];
+    refreshColumns();
+  }
+
+  function readFile(side, file) {
+    if (!file) return;
+    file.arrayBuffer().then(function (buf) {
+      var d = decode(buf);
+      setFile(side, file.name, d.text, d.enc);
+    }).catch(function () {
+      showError($('fileError'), '「' + file.name + '」を読み込めませんでした。もう一度選び直してください。');
+    });
+  }
+
+  function wireDrop(side) {
+    var drop = $(side === 'a' ? 'dropA' : 'dropB');
+    var input = $(side === 'a' ? 'fileA' : 'fileB');
+    input.addEventListener('change', function () { readFile(side, input.files[0]); input.value = ''; });
+    ['dragenter', 'dragover'].forEach(function (ev) {
+      drop.addEventListener(ev, function (e) { e.preventDefault(); drop.classList.add('over'); });
+    });
+    ['dragleave', 'drop'].forEach(function (ev) {
+      drop.addEventListener(ev, function (e) { e.preventDefault(); drop.classList.remove('over'); });
+    });
+    drop.addEventListener('drop', function (e) {
+      var f = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+      readFile(side, f);
+    });
+  }
+
+  function listNames(el, names) {
+    el.innerHTML = names.length
+      ? '<ul>' + names.map(function (n) { return '<li>' + esc(n) + '</li>'; }).join('') + '</ul>'
+      : '<span class="none">ありません</span>';
+  }
+
+  function listActive() { return !!(S.list && S.list.parsed.names.length); }
+
+  function refreshColumns() {
+    if (!S.a || !S.b) return;
+    var m = matchColumns(S.a.headers, S.b.headers, $('order').value === 'b' ? 'b' : 'a');
+    S.common = m.cols;
+    $('secOpts').hidden = false;
+    var nc = m.cols.length, na = m.onlyA.length, nb = m.onlyB.length;
+    var notes = [];
+    S.sel = null;
+    if (listActive()) {
+      var r = resolveList(S.list.parsed.names, m.cols, S.a.headers, S.b.headers);
+      S.sel = r.sel;
+      var q = function (arr) { return arr.map(function (n) { return '「' + esc(n) + '」'; }).join(''); };
+      if (r.miss.a.length) notes.push('v12 にしかないため比較できません: ' + q(r.miss.a));
+      if (r.miss.b.length) notes.push('v15 にしかないため比較できません: ' + q(r.miss.b));
+      if (r.miss.none.length) notes.push('どちらの CSV にも見つかりません: ' + q(r.miss.none));
+    }
+    if (S.list && S.list.parsed.unknown.length) {
+      notes.push('読み取れない指定があります: ' + S.list.parsed.unknown.map(function (n) { return '「' + esc(n) + '」'; }).join(''));
+    }
+    var listKeys = [];
+    if (S.list) {
+      var badKeys = [];
+      S.list.parsed.keys.forEach(function (k) {
+        var f = findCols(k.replace(/\*/g, ''), m.cols);
+        if (f.length) { if (listKeys.indexOf(f[0]) < 0) listKeys.push(f[0]); } else { badKeys.push(k); }
+      });
+      if (badKeys.length) notes.push('@KEY のカラムが両方の CSV にそろっていないため使えません: ' +
+        badKeys.map(function (n) { return '「' + esc(n) + '」'; }).join(''));
+    }
+    var lw = $('listWarn');
+    lw.hidden = !notes.length;
+    lw.innerHTML = notes.length ? 'リスト.txt の一部を使えませんでした。<ul>' +
+      notes.map(function (n) { return '<li>' + n + '</li>'; }).join('') + '</ul>' : '';
+
+    $('colsum').innerHTML = (S.sel
+      ? 'リスト.txt で指定された <b>' + fmt(S.sel.length) + '</b> カラムを比較します(両方にあるのは全部で <b>' + fmt(nc) + '</b> カラム)。'
+      : '両方にある <b>' + fmt(nc) + '</b> カラムを比較します。') +
+      'v12 だけの <b>' + fmt(na) + '</b> カラムと、v15 だけの <b>' + fmt(nb) + '</b> カラムは比較から外します。';
+    $('bar').innerHTML =
+      (na ? '<span class="ba" style="flex:' + na + '"></span>' : '') +
+      (nc ? '<span class="bc" style="flex:' + nc + '"></span>' : '') +
+      (nb ? '<span class="bb" style="flex:' + nb + '"></span>' : '');
+    listNames($('onlyA'), m.onlyA);
+    listNames($('onlyB'), m.onlyB);
+    var fatal = '';
+    if (!nc) fatal = '両方に共通するカラムがありません。どちらのファイルも 1 行目がカラム名になっているか確認してください。';
+    else if (S.sel && !S.sel.length) fatal = 'リスト.txt に書かれたカラムが、両方の CSV に 1 つも見つかりません。リストのカラム名を見直すか、リストを外してください。';
+    showError($('colError'), fatal);
+    if (fatal) {
+      $('secRes').hidden = true;
+      if (!nc) $('keys').innerHTML = '';
+      S.result = null;
+      if (!nc) return;
+    }
+    var valid = new Set(m.cols.map(function (c) { return c.key; }));
+    S.keys = S.keys.filter(function (k) { return k === ROW_MODE || valid.has(k); });
+    if (!S.keys.length) S.keys = listKeys.length ? listKeys : [guessKey(S.a.rows, S.b.rows, m.cols)];
+    renderKeys();
+    if (!fatal) run();
+  }
+
+  function renderKeys() {
+    var box = $('keys');
+    var rowMode = S.keys[0] === ROW_MODE;
+    var optsHtml = S.common.map(function (c) { return '<option value="' + esc(c.key) + '">' + esc(c.name) + '</option>'; }).join('');
+    var html = '';
+    S.keys.forEach(function (k, i) {
+      html += '<span class="k"><select data-i="' + i + '" aria-label="対応付けに使うカラム ' + (i + 1) + '">' +
+        (i === 0 ? '<option value="' + ROW_MODE + '">(カラムを使わず、行の順番で比べる)</option>' : '') +
+        optsHtml + '</select>' +
+        (i > 0 ? '<button type="button" class="rm" data-rm="' + i + '" aria-label="このカラムを外す">×</button>' : '') +
+        '</span>';
+    });
+    if (!rowMode && S.keys.length < 4) html += '<button type="button" class="linkbtn" id="addKey">カラムを組み合わせる</button>';
+    box.innerHTML = html;
+    box.querySelectorAll('select').forEach(function (sel) { sel.value = S.keys[+sel.dataset.i]; });
+  }
+
+  $('keys').addEventListener('change', function (e) {
+    if (e.target.tagName !== 'SELECT') return;
+    var i = +e.target.dataset.i;
+    S.keys[i] = e.target.value;
+    if (S.keys[0] === ROW_MODE) S.keys = [ROW_MODE];
+    renderKeys(); run();
+  });
+  $('keys').addEventListener('click', function (e) {
+    if (e.target.id === 'addKey') {
+      var used = new Set(S.keys);
+      var next = S.common.find(function (c) { return !used.has(c.key); });
+      if (next) { S.keys.push(next.key); renderKeys(); run(); }
+    } else if (e.target.dataset.rm) {
+      S.keys.splice(+e.target.dataset.rm, 1);
+      renderKeys(); run();
+    }
+  });
+
+  function run() {
+    if (!S.a || !S.b || !S.common.length) return;
+    if (S.sel && !S.sel.length) return;
+    var keys = S.keys[0] === ROW_MODE ? [] : S.keys.filter(function (k, i, arr) { return arr.indexOf(k) === i; });
+    // 出力するカラム = 比較するカラム + 行の対応付けに使うカラム
+    var selKeys = S.sel ? S.sel.slice() : S.common.map(function (c) { return c.key; });
+    var have = new Set(selKeys);
+    var extra = keys.filter(function (k) { return !have.has(k); });
+    var finalKeys;
+    if (S.sel && $('order').value === 'list') { finalKeys = extra.concat(selKeys); }
+    else {
+      var all = new Set(selKeys.concat(extra));
+      finalKeys = S.common.filter(function (c) { return all.has(c.key); }).map(function (c) { return c.key; });
+    }
+    var byKey = new Map(S.common.map(function (c) { return [c.key, c]; }));
+    S.cols = finalKeys.map(function (k) { return byKey.get(k); });
+    S.result = compare(S.a.rows, S.b.rows, S.cols, {
+      keys: keys, trim: $('optTrim').checked, ignoreCase: $('optCase').checked,
+      nullEq: $('optNull').checked
+    });
+    renderResult();
+  }
+
+  // 出力するカラムの番号。「差分のあるカラムだけ」でも、対応付けに使うカラムは必ず残す
+  function outCols() {
+    if (!S.result || $('colsel').value !== 'diff') return null;
+    var st = S.result.stats, keySet = new Set(S.keys), show = [];
+    S.cols.forEach(function (c, x) {
+      if (st.colDiffs[x] > 0 || st.colNulls[x] > 0 || keySet.has(c.key)) show.push(x);
+    });
+    return show;
+  }
+
+  function renderResult() {
+    var r = S.result, st = r.stats;
+    $('secRes').hidden = false;
+    var stat = function (cls, n, lbl) {
+      return '<div class="stat ' + cls + '"><span class="num">' + fmt(n) + '</span><span class="unit">行</span><span class="lbl">' + lbl + '</span></div>';
+    };
+    $('stats').innerHTML = stat('diff', st.diff, '差分あり') +
+      ($('optNull').checked ? stat('nul', st.nul, 'NULL の差分だけ') : '') +
+      stat('', st.same, '一致') + stat('oa', st.onlyA, 'v12 のみ') + stat('ob', st.onlyB, 'v15 のみ');
+
+    var dup = $('dupWarn');
+    if (st.dupA || st.dupB) {
+      dup.hidden = false;
+      dup.textContent = '選んだカラムの値が重なっている行があります(v12 で ' + fmt(st.dupA) + ' 種類、v15 で ' + fmt(st.dupB) +
+        ' 種類)。重なった行は上から順に組み合わせて比べています。正しく対応させるには、カラムを組み合わせてください。';
+    } else { dup.hidden = true; }
+
+    var list = S.cols.map(function (c, x) { return { name: c.name, n: st.colDiffs[x], nul: st.colNulls[x] }; })
+      .filter(function (o) { return o.n > 0 || o.nul > 0; })
+      .sort(function (p, q) { return (q.n - p.n) || (q.nul - p.nul); });
+    $('coldiff').hidden = !list.length;
+    $('chips').innerHTML = list.map(function (o) {
+      return (o.n > 0 ? '<span class="chip">' + esc(o.name) + '<b>' + fmt(o.n) + '</b></span>' : '') +
+        (o.nul > 0 ? '<span class="chip n">' + esc(o.name) + ' (NULL)<b>' + fmt(o.nul) + '</b></span>' : '');
+    }).join('');
+
+    renderPreview();
+    $('saveMsg').textContent = saveNote();
+  }
+
+  function renderPreview() {
+    var r = S.result, onlyDiffRows = $('rowsel').value === 'diff';
+    var show = outCols() || S.cols.map(function (c, x) { return x; });
+    var rows = onlyDiffRows ? r.rows.filter(function (o) { return o.status !== 'same'; }) : r.rows;
+    var total = rows.length;
+    rows = rows.slice(0, PREVIEW_ROWS);
+    if (!total) {
+      $('tablewrap').innerHTML = '<p style="margin:1rem 1.25rem">' +
+        (onlyDiffRows ? '差分のある行はありません。比べたカラムはすべて一致しています。' : '比べる行がありません。') + '</p>';
+      $('pvnote').textContent = '';
+      return;
+    }
+    var diffCols = $('optCols').checked;
+    var h = '<table><thead><tr><th class="st">差分</th>' +
+      (diffCols ? '<th>差分カラム</th>' : '') +
+      show.map(function (x) { return '<th>' + esc(S.cols[x].name) + '</th>'; }).join('') + '</tr></thead><tbody>';
+    var cls = { diff: 's-diff', nul: 's-nul', onlyA: 's-a', onlyB: 's-b', same: '' };
+    var rcls = { onlyA: 'r-a', onlyB: 'r-b' };
+    rows.forEach(function (o) {
+      h += '<tr class="' + (rcls[o.status] || '') + '"><td class="st ' + cls[o.status] + '">' + STATUS_LABEL[o.status] + '</td>';
+      if (diffCols) {
+        var names = (o.diffs.length ? o.diffs : o.nulls) || [];
+        h += '<td>' + esc(names.map(function (x) { return S.cols[x].name; }).join(' / ')) + '</td>';
+      }
+      show.forEach(function (x) {
+        var v = o.cells[x];
+        if (typeof v === 'string') { h += '<td>' + esc(v) + '</td>'; }
+        else {
+          h += '<td class="d' + (v.nul ? ' n' : '') + '" title="' + esc(v.text) + '"><span class="old">' +
+            esc(v.a === '' ? '(空)' : v.a) + '</span> → <span class="new">' +
+            esc(v.b === '' ? '(空)' : v.b) + '</span></td>';
+        }
+      });
+      h += '</tr>';
+    });
+    h += '</tbody></table>';
+    $('tablewrap').innerHTML = h;
+    $('pvnote').textContent = total > PREVIEW_ROWS
+      ? '全 ' + fmt(total) + ' 行のうち、先頭の ' + fmt(PREVIEW_ROWS) + ' 行を表示しています。保存するファイルにはすべての行が入ります。'
+      : '';
+  }
+
+  /* ----- 保存 ----- */
+  var dl; // undefined: 確認中 / null: 使えない / 'anchor': ローカル保存 / object: downloads capability
+  function saveNote() {
+    if (dl === null) return 'この表示ではファイルを保存できません。claude.ai でこのページを開き直してください。';
+    if (dl === undefined) return '保存の準備をしています…';
+    return 'Excel は差分のセルを黄色にした .xlsx、CSV は UTF-8(BOM 付き)で保存します。';
+  }
+  function updateSaveUI() {
+    $('save').disabled = !dl;
+    $('save').hidden = dl === null;
+    $('saveCsv').disabled = !dl;
+    $('saveCsv').hidden = dl === null;
+    $('tpl').hidden = dl === null;
+    $('tpl').disabled = !dl;
+    $('saveMsg').textContent = saveNote();
+  }
+  if (window.claude && typeof window.claude.use === 'function') {
+    window.claude.use('downloads').then(function (ns) { dl = ns || null; updateSaveUI(); }, function () { dl = null; updateSaveUI(); });
+  } else { dl = 'anchor'; }
+  updateSaveUI();
+
+  function stamp() {
+    var d = new Date(), p = function (n) { return String(n).padStart(2, '0'); };
+    return d.getFullYear() + p(d.getMonth() + 1) + p(d.getDate()) + '_' + p(d.getHours()) + p(d.getMinutes());
+  }
+
+  function saveFile(filename, text, type, msg, okText, btn) {
+    var blob = (text instanceof Blob) ? text : new Blob([text], { type: type });
+    if (dl === 'anchor') {
+      var url = URL.createObjectURL(blob), a = document.createElement('a');
+      a.href = url; a.download = filename; document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(function () { URL.revokeObjectURL(url); }, 2000);
+      msg.textContent = okText;
+      return;
+    }
+    if (btn) btn.disabled = true;
+    dl.save({ filename: filename, data: blob }).then(function () {
+      msg.textContent = okText;
+    }, function (err) {
+      var code = err && err.code;
+      if (code === 'declined') msg.textContent = '保存を取りやめました。';
+      else if (code === 'rate_limited') msg.textContent = '保存の確認がまだ開いています。少し待ってからもう一度押してください。';
+      else msg.textContent = 'この表示ではファイルを保存できませんでした。claude.ai でこのページを開き直してください。';
+    }).then(function () { if (btn) btn.disabled = false; });
+  }
+
+  function saveOpts() {
+    return { onlyDiff: $('rowsel').value === 'diff', diffCols: $('optCols').checked, show: outCols() };
+  }
+
+  $('saveCsv').addEventListener('click', function () {
+    if (!S.result || !dl) return;
+    var table = buildTable(S.result, S.cols, saveOpts());
+    saveFile('cucm_v12_v15_diff_' + stamp() + '.csv', toCSV(table), 'text/csv;charset=utf-8', $('saveMsg'),
+      '比較結果の CSV を保存しました(' + fmt(table.length - 1) + ' 行)。', $('saveCsv'));
+  });
+
+  $('save').addEventListener('click', function () {
+    if (!S.result || !dl) return;
+    var opts = saveOpts();
+    var table = buildTable(S.result, S.cols, opts);
+    var marks = buildMarks(S.result, S.cols, opts);
+    $('save').disabled = true;
+    $('saveMsg').textContent = 'Excel ファイルを作っています…';
+    toXLSX(table, marks).then(function (blob) {
+      saveFile('cucm_v12_v15_diff_' + stamp() + '.xlsx', blob, '', $('saveMsg'),
+        '比較結果を Excel で保存しました(' + fmt(table.length - 1) + ' 行、差分のセルは黄色)。', $('save'));
+    }, function () {
+      $('saveMsg').textContent = 'Excel ファイルを作れませんでした。CSV で保存してください。';
+    }).then(function () { $('save').disabled = !dl; });
+  });
+
+  /* ----- リスト.txt ----- */
+  function renderList() {
+    var zone = $('listZone'), body = $('listBody'), L = S.list;
+    zone.classList.toggle('loaded', !!L);
+    $('listClear').hidden = !L;
+    var opt = $('order').querySelector('option[value="list"]');
+    if (listActive() && !opt) {
+      opt = document.createElement('option'); opt.value = 'list'; opt.textContent = 'リスト.txt の並び順';
+      $('order').appendChild(opt);
+    } else if (!listActive() && opt) {
+      if ($('order').value === 'list') $('order').value = 'a';
+      opt.remove();
+    }
+    if (!L) {
+      body.textContent = 'リスト.txt をここにドロップすると、書かれたカラムだけを比較します。一度読み込んだリストは、このブラウザが覚えておきます。';
+      return;
+    }
+    var p = L.parsed, bits = [];
+    bits.push(p.names.length ? 'カラムの指定 ' + fmt(p.names.length) + ' 件' : 'カラムの指定なし(共通カラムをすべて比較)');
+    bits.push(p.caseMode === 'ignore' ? '大文字と小文字の違いは無視' : p.caseMode === 'strict' ? '大文字と小文字の違いは差分にする' : '大文字と小文字は画面の設定どおり');
+    if (p.keys.length) bits.push('対応付けは ' + p.keys.join(' + '));
+    body.innerHTML = '<span class="fname">' + esc(L.name) + '</span>' +
+      (L.restored ? ' <span class="meta">(前回のリストを引き継いでいます)</span>' : '') +
+      '<div class="meta">' + esc(bits.join('、')) + '</div>';
+  }
+
+  function setList(name, text, how) {
+    // how: 'file' = 読み込んで記憶 / 'restored' = 記憶から復元 / 'sample' = 記憶しない
+    var parsed = parseList(text);
+    S.list = { name: name, text: text, parsed: parsed, restored: how === 'restored' };
+    if (parsed.caseMode) $('optCase').checked = parsed.caseMode === 'ignore';
+    if (parsed.keys.length) S.keys = [];
+    renderList();
+    if (listActive()) $('order').value = 'list';
+    if (how === 'file') { try { localStorage.setItem(LS_KEY, JSON.stringify({ name: name, text: text })); } catch (e) {} }
+    $('listMsg').textContent = '';
+    refreshColumns();
+  }
+
+  function clearList() {
+    S.list = null;
+    try { localStorage.removeItem(LS_KEY); } catch (e) {}
+    renderList();
+    $('listMsg').textContent = 'リストを外しました。両方にあるカラムをすべて比較します。';
+    refreshColumns();
+  }
+
+  function readList(file) {
+    if (!file) return;
+    if (file.size > 1024 * 1024) {
+      showError($('fileError'), '「' + file.name + '」はリストにしては大きすぎます。カラム名を並べたテキストファイルを選んでください。');
+      return;
+    }
+    file.arrayBuffer().then(function (buf) {
+      showError($('fileError'), '');
+      setList(file.name, decode(buf).text, 'file');
+    }).catch(function () {
+      showError($('fileError'), '「' + file.name + '」を読み込めませんでした。もう一度選び直してください。');
+    });
+  }
+
+  (function wireList() {
+    var zone = $('listZone'), input = $('fileL');
+    input.addEventListener('change', function () { readList(input.files[0]); input.value = ''; });
+    ['dragenter', 'dragover'].forEach(function (ev) {
+      zone.addEventListener(ev, function (e) { e.preventDefault(); zone.classList.add('over'); });
+    });
+    ['dragleave', 'drop'].forEach(function (ev) {
+      zone.addEventListener(ev, function (e) { e.preventDefault(); zone.classList.remove('over'); });
+    });
+    zone.addEventListener('drop', function (e) {
+      readList(e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0]);
+    });
+    $('listClear').addEventListener('click', clearList);
+  })();
+
+  function buildTemplate() {
+    var loaded = S.a && S.b && S.common.length;
+    var names = loaded ? S.common.map(function (c) { return c.name; })
+      : ['Device Name', 'Description', 'Device Pool', 'CSS', 'Directory Number *'];
+    var keyNames = loaded
+      ? (S.keys[0] === ROW_MODE ? [] : S.keys.map(function (k) {
+          var c = S.common.find(function (x) { return x.key === k; }); return c ? c.name : null;
+        }).filter(Boolean))
+      : ['Device Name'];
+    var q = function (n) { return /[,\t"]/.test(n) ? '"' + n.replace(/"/g, '""') + '"' : n; };
+    var L = [
+      '# CUCM エクスポート比較 カラムのリスト',
+      '# ・# で始まる行はメモです(比較には使われません)',
+      '# ・比較したくないカラムは、行ごと消すか、行頭に # を付けてください',
+      '#',
+      '# 大文字と小文字の違いの扱い(下の @CASE の行を書き換えます)',
+      '#   @CASE=IGNORE … 違いを無視する(ABC と abc は一致)',
+      '#   @CASE=STRICT … 違いを差分にする(ABC と abc は差分あり)',
+      '@CASE=' + ($('optCase').checked ? 'IGNORE' : 'STRICT'),
+      '#',
+      '# 同じ行とみなすためのカラム(行を消すと自動で選びます。複数行書くと組み合わせます)'
+    ];
+    if (keyNames.length) keyNames.forEach(function (k) { L.push('@KEY=' + k); });
+    else L.push('# @KEY=Device Name');
+    L.push('#', '# 比較するカラム(1 行に 1 つ。* は任意の文字の代わり。例: Directory Number *)');
+    names.forEach(function (n) { L.push(q(n)); });
+    return '\uFEFF' + L.join('\r\n') + '\r\n';
+  }
+
+  $('tpl').addEventListener('click', function () {
+    if (!dl) return;
+    var loaded = S.a && S.b && S.common.length;
+    saveFile('リスト.txt', buildTemplate(), 'text/plain;charset=utf-8', $('listMsg'),
+      loaded ? 'ひな形を保存しました。いまの CSV に共通するカラムをすべて書き出しています。不要な行を消して使ってください。'
+             : 'ひな形を保存しました。CSV を 2 つ選んでから保存すると、実際のカラム名が入ります。', $('tpl'));
+  });
+
+  /* ----- 設定変更 ----- */
+  $('order').addEventListener('change', refreshColumns);
+  $('optCase').addEventListener('change', function () { $('listMsg').textContent = ''; });
+  ['optTrim', 'optCase', 'optNull'].forEach(function (id) { $(id).addEventListener('change', run); });
+  ['rowsel', 'colsel', 'optCols'].forEach(function (id) {
+    $(id).addEventListener('change', function () { if (S.result) renderPreview(); });
+  });
+
+  /* ----- サンプル ----- */
+  $('sample').addEventListener('click', function () {
+    var a = [
+      'Device Name,Description,Device Pool,CSS,Location,Packet Capture Mode,Directory Number 1,Route Partition 1,Owner User ID',
+      'SEP0011AA22BB01,営業1課 山田,DP_TOKYO,CSS_INTERNAL,LOC_TOKYO,None,2001,PT_INTERNAL,yamada',
+      'SEP0011AA22BB02,営業1課 佐藤,DP_TOKYO,CSS_INTERNAL,LOC_TOKYO,None,2002,PT_INTERNAL,NULL',
+      'SEP0011AA22BB03,総務課 受付,DP_TOKYO,CSS_NATIONAL,LOC_TOKYO,None,2003,PT_INTERNAL,',
+      'SEP0011AA22BB04,大阪支店 田中,DP_OSAKA,CSS_INTERNAL,LOC_OSAKA,None,3001,PT_INTERNAL,tanaka',
+      'SEP0011AA22BB05,大阪支店 会議室,DP_OSAKA,CSS_INTERNAL,LOC_OSAKA,None,3002,PT_INTERNAL,',
+      'SEP0011AA22BB06,旧倉庫,DP_TOKYO,CSS_INTERNAL,LOC_TOKYO,None,2099,PT_INTERNAL,'
+    ].join('\r\n');
+    var b = [
+      'Device Name,Device Pool,Description,Location,CSS,Wireless LAN Profile Group,Owner User ID,Directory Number 1,Route Partition 1',
+      'SEP0011AA22BB01,DP_TOKYO,営業1課 山田,LOC_TOKYO,CSS_INTERNAL,,yamada,2001,PT_INTERNAL',
+      'SEP0011AA22BB02,DP_TOKYO,営業2課 佐藤,LOC_TOKYO,CSS_NATIONAL,,,2002,PT_INTERNAL',
+      'SEP0011AA22BB04,DP_OSAKA_NEW,大阪支店 田中,LOC_OSAKA,CSS_INTERNAL,,tanaka,3001,PT_INTERNAL',
+      'SEP0011AA22BB03,DP_TOKYO,総務課 受付,LOC_TOKYO,CSS_NATIONAL,,soumu,2003,PT_INTERNAL',
+      'SEP0011AA22BB05,DP_OSAKA,大阪支店 会議室,LOC_OSAKA,CSS_INTERNAL,,NULL,3002,PT_INTERNAL',
+      'SEP0011AA22BB07,DP_TOKYO,営業1課 新人,LOC_TOKYO,CSS_INTERNAL,,suzuki,2007,PT_INTERNAL'
+    ].join('\r\n');
+    setFile('a', 'サンプル_v12.csv', a, 'UTF-8');
+    setFile('b', 'サンプル_v15.csv', b, 'UTF-8');
+    setList('サンプル_リスト.txt', ['@CASE=IGNORE', '@KEY=Device Name', 'Device Name', 'Description', 'Device Pool', 'CSS', 'Owner User ID', 'Directory Number *', 'Wireless LAN Profile Group'].join('\n'), 'sample');
+    $('secOpts').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  });
+
+  wireDrop('a'); wireDrop('b');
+  renderList();
+  try {
+    var saved = JSON.parse(localStorage.getItem(LS_KEY) || 'null');
+    if (saved && typeof saved.text === 'string') setList(saved.name || 'リスト.txt', saved.text, 'restored');
+  } catch (e) {}
+  // ドロップ領域の外に落としたファイルでページが切り替わらないようにする
+  ['dragover', 'drop'].forEach(function (ev) { window.addEventListener(ev, function (e) { e.preventDefault(); }); });
+})();
+</script>
+</body>
+</html>
